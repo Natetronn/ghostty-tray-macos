@@ -1,0 +1,5 @@
+# name: Focus
+# Opaque window, larger text, no blur.
+background-opacity = 1.0
+background-blur = false
+font-size = 14

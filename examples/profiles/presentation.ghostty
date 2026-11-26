@@ -1,0 +1,7 @@
+# name: Presentation
+# Big text on an opaque background for screen sharing.
+background-opacity = 1.0
+background-blur = false
+font-size = 20
+window-padding-x = 12
+window-padding-y = 8
