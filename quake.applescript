@@ -3,8 +3,19 @@
 try
 	tell application "Ghostty" to perform action "toggle_quick_terminal" on (focused terminal of selected tab of front window)
 on error
-	-- No window to target yet: start Ghostty, then use the global hotkey (F12).
-	tell application "Ghostty" to activate
-	delay 1.5
-	tell application "System Events" to key code 111
+	-- No window to target: borrow a temporary one to deliver the action, then close it.
+	try
+		tell application "Ghostty"
+			set w to new window
+			set t to focused terminal of selected tab of w
+			perform action "toggle_quick_terminal" on t
+			delay 0.3
+			try
+				close window w
+			end try
+		end tell
+	on error
+		-- Last resort: the global hotkey (needs Accessibility permission).
+		tell application "System Events" to key code 111
+	end try
 end try

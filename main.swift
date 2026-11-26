@@ -103,6 +103,19 @@ func postF12() {
 func toggleQuickTerminal() {
     let script = "tell application \"Ghostty\" to perform action \"toggle_quick_terminal\" on (focused terminal of selected tab of front window)"
     if ghosttyRunning, osa(script) != nil { return }
+    // No window to target: borrow a temporary one to deliver the action, then close it.
+    let viaTempWindow = """
+    tell application "Ghostty"
+        set w to new window
+        set t to focused terminal of selected tab of w
+        perform action "toggle_quick_terminal" on t
+        delay 0.3
+        try
+            close window w
+        end try
+    end tell
+    """
+    if osa(viaTempWindow) != nil { return }
     // No window to target (or Ghostty not running): launch it, then use the global hotkey.
     if !ghosttyRunning {
         NSWorkspace.shared.open(URL(fileURLWithPath: ghosttyPath))
