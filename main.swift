@@ -103,6 +103,14 @@ func postF12() {
 func toggleQuickTerminal() {
     let script = "tell application \"Ghostty\" to perform action \"toggle_quick_terminal\" on (focused terminal of selected tab of front window)"
     if ghosttyRunning, osa(script) != nil { return }
+    // No window to target. With Accessibility permission, send the global hotkey
+    // (no window flash); otherwise fall back to a temporary window below.
+    if ghosttyRunning, AXIsProcessTrusted() {
+        for down in [true, false] {
+            CGEvent(keyboardEventSource: nil, virtualKey: 111, keyDown: down)?.post(tap: .cghidEventTap)
+        }
+        return
+    }
     // No window to target: borrow a temporary one to deliver the action, then close it.
     let viaTempWindow = """
     tell application "Ghostty"
