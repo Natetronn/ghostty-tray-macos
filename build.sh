@@ -29,7 +29,26 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
+# Use Ghostty's own icon for this app (copied at build time, not stored in the repo).
+if [ -f /Applications/Ghostty.app/Contents/Resources/Ghostty.icns ]; then
+  mkdir -p "$APP/Contents/Resources"
+  cp /Applications/Ghostty.app/Contents/Resources/Ghostty.icns "$APP/Contents/Resources/AppIcon.icns"
+  /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist"
+fi
+
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+
+# Ghostty Quake.app: toggles the quick terminal (launcher / Dock / hotkey target).
+QAPP="$HOME/Applications/Ghostty Quake.app"
+rm -rf "$QAPP"
+osacompile -o "$QAPP" quake.applescript
+/usr/libexec/PlistBuddy -c "Add :LSUIElement bool true" "$QAPP/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string \"Ghostty Quake toggles the Ghostty quick terminal.\"" "$QAPP/Contents/Info.plist" 2>/dev/null || true
+if [ -f /Applications/Ghostty.app/Contents/Resources/Ghostty.icns ]; then
+  cp /Applications/Ghostty.app/Contents/Resources/Ghostty.icns "$QAPP/Contents/Resources/applet.icns"
+fi
+codesign --force --sign - "$QAPP" >/dev/null 2>&1 || true
+echo "Installed: $QAPP"
 
 # Seed example profiles only when the profiles folder is empty.
 PD="$HOME/.config/ghostty/profiles"

@@ -15,6 +15,8 @@ let defaults = UserDefaults.standard
 let ghosttyPath = "/Applications/Ghostty.app"
 let ghosttyBundleID = "com.mitchellh.ghostty"
 
+let quakeID = "__quake__"
+
 struct Profile {
     let url: URL
     let name: String
@@ -41,11 +43,25 @@ func loadProfiles() -> [Profile] {
         }
 }
 
+let logURL = home.appendingPathComponent("Library/Logs/ghostty-tray.log")
+
+func log(_ msg: String) {
+    let line = "\(Date()) \(msg)\n"
+    if let h = try? FileHandle(forWritingTo: logURL) {
+        h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
+    } else {
+        try? line.write(to: logURL, atomically: true, encoding: .utf8)
+    }
+}
+
 @discardableResult
 func osa(_ source: String) -> String? {
     var err: NSDictionary?
     let result = NSAppleScript(source: source)?.executeAndReturnError(&err)
-    if err != nil { return nil }
+    if let err = err {
+        log("AppleScript failed: \(err[NSAppleScript.errorNumber] ?? "?") \(err[NSAppleScript.errorMessage] ?? "")")
+        return nil
+    }
     return result?.stringValue ?? ""
 }
 
@@ -55,7 +71,10 @@ var ghosttyRunning: Bool {
 
 func openDefaultWindow() {
     if ghosttyRunning {
-        osa("tell application \"Ghostty\"\nactivate\nnew window\nend tell")
+        if osa("tell application \"Ghostty\"\nactivate\nnew window\nend tell") == nil {
+            // No Automation permission: at least bring Ghostty forward.
+            NSWorkspace.shared.open(URL(fileURLWithPath: ghosttyPath))
+        }
     } else {
         NSWorkspace.shared.open(URL(fileURLWithPath: ghosttyPath))
     }
@@ -93,28 +112,9 @@ func toggleQuickTerminal() {
     }
 }
 
-final class ClickView: NSView {
-    var onLeft: (() -> Void)?
-    var onRight: (() -> Void)?
-    var onMiddle: (() -> Void)?
-    var onScroll: ((Int) -> Void)?
-    private var scrollAccum: CGFloat = 0
-
-    override func mouseUp(with event: NSEvent) { onLeft?() }
-    override func rightMouseUp(with event: NSEvent) { onRight?() }
-    override func otherMouseUp(with event: NSEvent) { onMiddle?() }
-    override func scrollWheel(with event: NSEvent) {
-        scrollAccum += event.scrollingDeltaY
-        if abs(scrollAccum) >= 6 {
-            onScroll?(scrollAccum > 0 ? -1 : 1)
-            scrollAccum = 0
-        }
-    }
-}
-
 final class Tray: NSObject {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    let view = ClickView()
+    var scrollAccum: CGFloat = 0
 
     var selectedFile: String {
         get { defaults.string(forKey: "selected") ?? "" }
@@ -129,18 +129,15 @@ final class Tray: NSObject {
     func start() {
         try? fm.createDirectory(at: profilesDir, withIntermediateDirectories: true)
         if let b = item.button {
-            let img = NSImage(systemSymbolName: "terminal", accessibilityDescription: "Ghostty")
-            img?.isTemplate = true
-            b.image = img
-            if img == nil { b.title = "G" }
-            view.frame = b.bounds
-            view.autoresizingMask = [.width, .height]
-            b.addSubview(view)
+            b.target = self
+            b.action = #selector(clicked(_:))
+            b.sendAction(on: [.leftMouseUp, .rightMouseUp, .otherMouseUp])
         }
-        view.onLeft = { [weak self] in self?.leftClick() }
-        view.onMiddle = { [weak self] in self?.middleClick() }
-        view.onRight = { [weak self] in self?.showMenu() }
-        view.onScroll = { [weak self] step in self?.cycle(step) }
+        applyIcon()
+        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
+            if let self = self, e.window != nil, e.window == self.item.button?.window { self.scroll(e) }
+            return e
+        }
         if !defaults.bool(forKey: "autostartInit") {
             defaults.set(true, forKey: "autostartInit")
             setStartAtLogin(true)
@@ -150,19 +147,57 @@ final class Tray: NSObject {
 
     var selectedProfile: Profile? { loadProfiles().first { $0.file == selectedFile } }
 
+    @objc func clicked(_ sender: Any?) {
+        guard let e = NSApp.currentEvent else { return }
+        switch e.type {
+        case .rightMouseUp: showMenu()
+        case .otherMouseUp: middleClick()
+        default: e.modifierFlags.contains(.control) ? showMenu() : leftClick()
+        }
+    }
+
+    func scroll(_ e: NSEvent) {
+        scrollAccum += e.scrollingDeltaY
+        if abs(scrollAccum) >= 6 {
+            cycle(scrollAccum > 0 ? -1 : 1)
+            scrollAccum = 0
+        }
+    }
+
+    var iconStyle: String {
+        get { defaults.string(forKey: "iconStyle") ?? "color" }
+        set { defaults.set(newValue, forKey: "iconStyle") }
+    }
+
+    func applyIcon() {
+        guard let b = item.button else { return }
+        if iconStyle == "color", fm.fileExists(atPath: ghosttyPath) {
+            let img = NSWorkspace.shared.icon(forFile: ghosttyPath)
+            img.size = NSSize(width: 18, height: 18)
+            img.isTemplate = false
+            b.image = img
+        } else {
+            let img = NSImage(systemSymbolName: "terminal", accessibilityDescription: "Ghostty")
+            img?.isTemplate = true
+            b.image = img
+            if img == nil { b.title = "G" }
+        }
+    }
+
     func refreshTooltip() {
-        item.button?.toolTip = "Ghostty Tray — " + (selectedProfile?.name ?? "Default")
+        item.button?.toolTip = "Ghostty Tray — " + (selectedFile == quakeID ? "Quake" : (selectedProfile?.name ?? "Default"))
     }
 
     func openSelected() {
+        if selectedFile == quakeID { toggleQuickTerminal(); return }
         if let p = selectedProfile { openProfile(p) } else { openDefaultWindow() }
     }
 
-    func leftClick() { leftAction == "quick" ? toggleQuickTerminal() : openSelected() }
+    func leftClick() { log("left click, selected='\(selectedFile)'"); leftAction == "quick" ? toggleQuickTerminal() : openSelected() }
     func middleClick() { leftAction == "quick" ? openSelected() : toggleQuickTerminal() }
 
     func cycle(_ step: Int) {
-        let names = [""] + loadProfiles().map { $0.file }
+        let names = ["", quakeID] + loadProfiles().map { $0.file }
         guard names.count > 1 else { return }
         let i = names.firstIndex(of: selectedFile) ?? 0
         selectedFile = names[(i + step + names.count) % names.count]
@@ -205,6 +240,7 @@ final class Tray: NSObject {
         let sel = menu.addItem(withTitle: "Profile", action: nil, keyEquivalent: "")
         sel.isEnabled = false
         add("Default", #selector(pickProfile(_:)), "", checked: selectedFile.isEmpty, to: menu)
+        add("Quake (drop-down)", #selector(pickProfile(_:)), quakeID, checked: selectedFile == quakeID, to: menu)
         for p in profiles {
             add(p.name, #selector(pickProfile(_:)), p.file, checked: p.file == selectedFile, to: menu)
         }
@@ -213,6 +249,7 @@ final class Tray: NSObject {
         let once = NSMenuItem(title: "Open Once With", action: nil, keyEquivalent: "")
         let sub = NSMenu()
         add("Default", #selector(openOnce(_:)), "", to: sub)
+        add("Quake (drop-down)", #selector(openOnce(_:)), quakeID, to: sub)
         for p in profiles { add(p.name, #selector(openOnce(_:)), p.file, to: sub) }
         once.submenu = sub
         menu.addItem(once)
@@ -227,6 +264,12 @@ final class Tray: NSObject {
         add("Toggles Quick Terminal", #selector(setLeft(_:)), "quick", checked: leftAction == "quick", to: lcSub)
         lc.submenu = lcSub
         menu.addItem(lc)
+        let ic = NSMenuItem(title: "Icon", action: nil, keyEquivalent: "")
+        let icSub = NSMenu()
+        add("Ghostty Logo", #selector(setIcon(_:)), "color", checked: iconStyle == "color", to: icSub)
+        add("Monochrome", #selector(setIcon(_:)), "mono", checked: iconStyle == "mono", to: icSub)
+        ic.submenu = icSub
+        menu.addItem(ic)
         add("Start at Login", #selector(toggleLogin), checked: startAtLogin, to: menu)
 
         menu.addItem(.separator())
@@ -235,17 +278,21 @@ final class Tray: NSObject {
         menu.addItem(.separator())
         add("Quit", #selector(quit), to: menu)
 
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
+        item.menu = menu
+        item.button?.performClick(nil)
+        item.menu = nil
     }
 
     @objc func pickProfile(_ s: NSMenuItem) { selectedFile = (s.representedObject as? String) ?? ""; refreshTooltip() }
     @objc func openOnce(_ s: NSMenuItem) {
         let f = (s.representedObject as? String) ?? ""
+        if f == quakeID { toggleQuickTerminal(); return }
         if let p = loadProfiles().first(where: { $0.file == f }) { openProfile(p) } else { openDefaultWindow() }
     }
     @objc func doToggle() { toggleQuickTerminal() }
     @objc func doNewWindow() { openDefaultWindow() }
     @objc func setLeft(_ s: NSMenuItem) { leftAction = (s.representedObject as? String) ?? "profile" }
+    @objc func setIcon(_ s: NSMenuItem) { iconStyle = (s.representedObject as? String) ?? "color"; applyIcon() }
     @objc func toggleLogin() { setStartAtLogin(!startAtLogin) }
     @objc func openFolder() { NSWorkspace.shared.open(profilesDir) }
     @objc func showConfig() { NSWorkspace.shared.activateFileViewerSelecting([configFile]) }

@@ -42,6 +42,11 @@ folder is empty. The menu reads the folder each time it opens.
 A profile runs as its own Ghostty instance (`open -n -a Ghostty --args --config-file=...`),
 which exits when its last window closes.
 
+## Quake profile
+
+**Quake (drop-down)** is built in and always listed. Select it and left click toggles
+the quick terminal, like a hotkey window. Scroll cycles through it with the other profiles.
+
 ## Quick terminal
 
 The tray toggles it through Ghostty's AppleScript interface. If no window exists to
