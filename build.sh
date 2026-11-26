@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 
-APP="$HOME/Applications/Ghostty Tray.app"
+APP="/Applications/Ghostty Tray.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 
@@ -39,7 +39,7 @@ fi
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 
 # Ghostty Quake.app: toggles the quick terminal (launcher / Dock / hotkey target).
-QAPP="$HOME/Applications/Ghostty Quake.app"
+QAPP="/Applications/Ghostty Quake.app"
 rm -rf "$QAPP"
 osacompile -o "$QAPP" quake.applescript
 /usr/libexec/PlistBuddy -c "Add :LSUIElement bool true" "$QAPP/Contents/Info.plist" 2>/dev/null || true

@@ -16,7 +16,7 @@ macOS counterpart of [ghostty-tray](https://github.com/Natetronn/ghostty-tray)
 Requires macOS 13+, Ghostty in `/Applications`, and the Xcode Command Line Tools (`swiftc`).
 
 ```sh
-./build.sh      # builds and installs ~/Applications/Ghostty Tray.app
+./build.sh      # builds and installs /Applications/Ghostty Tray.app
 open "$HOME/Applications/Ghostty Tray.app"
 ```
 
