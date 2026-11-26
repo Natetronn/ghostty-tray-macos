@@ -20,6 +20,7 @@ let quakeID = "__quake__"
 struct Profile {
     let url: URL
     let name: String
+    let toggle: Bool
     var file: String { url.lastPathComponent }
 }
 
@@ -30,16 +31,18 @@ func loadProfiles() -> [Profile] {
         .sorted { $0.lastPathComponent.lowercased() < $1.lastPathComponent.lowercased() }
         .map { url in
             var name = url.deletingPathExtension().lastPathComponent
+            var toggle = false
             if let text = try? String(contentsOf: url, encoding: .utf8) {
                 for line in text.split(separator: "\n", omittingEmptySubsequences: true).prefix(10) {
                     let l = line.trimmingCharacters(in: .whitespaces)
                     if l.lowercased().hasPrefix("# name:") {
                         name = String(l.dropFirst(7)).trimmingCharacters(in: .whitespaces)
-                        break
+                    } else if l.lowercased().hasPrefix("# toggle:") {
+                        toggle = l.lowercased().contains("true")
                     }
                 }
             }
-            return Profile(url: url, name: name)
+            return Profile(url: url, name: name, toggle: toggle)
         }
 }
 
@@ -82,21 +85,66 @@ func openDefaultWindow() {
 
 // A profile is a config overlay, so it runs as its own Ghostty instance.
 // It exits when its last window closes and does not fight over the F12 hotkey.
+func instancePID(for p: Profile) -> pid_t? {
+    let ps = Process()
+    ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+    ps.arguments = ["-Ao", "pid=,args="]
+    let pipe = Pipe()
+    ps.standardOutput = pipe
+    guard (try? ps.run()) != nil else { return nil }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    ps.waitUntilExit()
+    let needle = "--config-file=\(p.url.path)"
+    for line in (String(data: data, encoding: .utf8) ?? "").split(separator: "\n") {
+        guard line.contains("Ghostty.app/Contents/MacOS/ghostty"), line.contains(needle) else { continue }
+        let trimmed = line.drop(while: { $0 == " " })
+        if let pidStr = trimmed.split(separator: " ").first, let pid = pid_t(pidStr) { return pid }
+    }
+    return nil
+}
+
+// Toggle-style profiles (# toggle: true) behave like a hotkey window: the first
+// click starts the instance, later clicks hide it or bring it back.
+func toggleProfileWindow(_ p: Profile) {
+    if let pid = instancePID(for: p), let app = NSRunningApplication(processIdentifier: pid) {
+        if app.isHidden || !app.isActive {
+            app.unhide()
+            app.activate(options: [.activateAllWindows])
+        } else {
+            app.hide()
+        }
+    } else {
+        launchProfile(p)
+    }
+}
+
 func openProfile(_ p: Profile) {
+    if p.toggle { toggleProfileWindow(p) } else { launchProfile(p) }
+}
+
+func launchProfile(_ p: Profile) {
     let t = Process()
     t.executableURL = URL(fileURLWithPath: "/usr/bin/open")
     t.arguments = ["-n", "-a", ghosttyPath, "--args",
                    "--config-file=\(p.url.path)",
                    "--quit-after-last-window-closed=true",
-                   "--keybind=f12=unbind"]
+                   "--keybind=f12=unbind",
+                   "--keybind=ctrl+backquote=unbind"]
     try? t.run()
 }
 
-func postF12() {
+func postHotkey() {
     let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
     guard AXIsProcessTrustedWithOptions(opts) else { return }
+    sendHotkey()
+}
+
+// ctrl+` is bound to toggle_quick_terminal in the Ghostty config (key code 50).
+func sendHotkey() {
     for down in [true, false] {
-        CGEvent(keyboardEventSource: nil, virtualKey: 111, keyDown: down)?.post(tap: .cghidEventTap)
+        let e = CGEvent(keyboardEventSource: nil, virtualKey: 50, keyDown: down)
+        e?.flags = .maskControl
+        e?.post(tap: .cghidEventTap)
     }
 }
 
@@ -106,9 +154,7 @@ func toggleQuickTerminal() {
     // No window to target. With Accessibility permission, send the global hotkey
     // (no window flash); otherwise fall back to a temporary window below.
     if ghosttyRunning, AXIsProcessTrusted() {
-        for down in [true, false] {
-            CGEvent(keyboardEventSource: nil, virtualKey: 111, keyDown: down)?.post(tap: .cghidEventTap)
-        }
+        sendHotkey()
         return
     }
     // No window to target: borrow a temporary one to deliver the action, then close it.
@@ -127,9 +173,9 @@ func toggleQuickTerminal() {
     // No window to target (or Ghostty not running): launch it, then use the global hotkey.
     if !ghosttyRunning {
         NSWorkspace.shared.open(URL(fileURLWithPath: ghosttyPath))
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { postF12() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { postHotkey() }
     } else {
-        postF12()
+        postHotkey()
     }
 }
 

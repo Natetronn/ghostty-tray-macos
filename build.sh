@@ -3,6 +3,8 @@
 set -e
 cd "$(dirname "$0")"
 
+sign() { codesign --force --sign - "$1" >/dev/null 2>&1 || true; }
+
 APP="/Applications/Ghostty Tray.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
@@ -36,7 +38,7 @@ if [ -f /Applications/Ghostty.app/Contents/Resources/Ghostty.icns ]; then
   /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist"
 fi
 
-codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+sign "$APP"
 
 # Ghostty Quake.app: toggles the quick terminal (launcher / Dock / hotkey target).
 QAPP="/Applications/Ghostty Quake.app"
@@ -47,7 +49,7 @@ osacompile -o "$QAPP" quake.applescript
 if [ -f /Applications/Ghostty.app/Contents/Resources/Ghostty.icns ]; then
   cp /Applications/Ghostty.app/Contents/Resources/Ghostty.icns "$QAPP/Contents/Resources/applet.icns"
 fi
-codesign --force --sign - "$QAPP" >/dev/null 2>&1 || true
+sign "$QAPP"
 echo "Installed: $QAPP"
 
 # Seed example profiles only when the profiles folder is empty.

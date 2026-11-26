@@ -1,0 +1,9 @@
+# name: Quake Tabs
+# toggle: true
+# A top-anchored window with native tabs. Click the tray icon to show or hide it.
+macos-titlebar-style = tabs
+window-position-x = 0
+window-position-y = 0
+window-width = 180
+window-height = 30
+background-opacity = 0.9
