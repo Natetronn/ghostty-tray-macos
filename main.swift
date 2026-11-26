@@ -111,7 +111,7 @@ func toggleQuickTerminal() {
         perform action "toggle_quick_terminal" on t
         delay 0.3
         try
-            close window w
+            close t
         end try
     end tell
     """
