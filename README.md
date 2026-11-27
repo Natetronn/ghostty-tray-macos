@@ -75,6 +75,25 @@ Without Accessibility permission it borrows a temporary window for a moment inst
 Some keyboards send F12 as a media key unless `fn` is held. Use a hotkey that does
 not depend on it, such as the one above.
 
+## Unusual keys
+
+Some keyboards send keys macOS cannot see. For example, the settings key on an HP
+keyboard sends Cmd+F21, and macOS has no key code for F21, so Ghostty never gets it.
+Remap it to a key macOS does support, then bind that in Ghostty:
+
+```sh
+hidutil property --matching '{"VendorID":1266}' --set \
+  '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x700000070,"HIDKeyboardModifierMappingDst":0x70000006E}]}'
+```
+
+```
+keybind = global:super+f19=toggle_quick_terminal
+```
+
+`hidutil` remaps last until reboot; run it from a LaunchAgent to keep it. Toggle profiles
+run as their own Ghostty instance, so `unbind` your global hotkeys in them, as
+`examples/profiles/quake-tabs.ghostty` does.
+
 ## Ghostty Quake.app
 
 `build.sh` also installs **Ghostty Quake.app**, a tiny launcher that toggles the quick

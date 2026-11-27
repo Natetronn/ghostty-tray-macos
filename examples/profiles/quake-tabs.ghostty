@@ -7,3 +7,6 @@ window-position-y = 0
 window-width = 180
 window-height = 30
 background-opacity = 0.9
+# This instance must not also register your drop-down hotkeys.
+keybind = f12=unbind
+keybind = ctrl+backquote=unbind
