@@ -9,29 +9,33 @@ macOS counterpart of [ghostty-tray](https://github.com/Natetronn/ghostty-tray)
 | Left click   | Open the selected profile (or toggle the quick terminal)        |
 | Middle click | Toggle the quick terminal (or open a Default window)            |
 | Scroll       | Switch the selected profile                                     |
-| Right click  | Menu: pick profile, open once, left-click action, start at login, profiles folder, quit |
+| Right click  | Menu: pick profile, open once, left-click action, icon, start at login, profiles folder, quit |
 
 ## Install
 
 Requires macOS 13+, Ghostty in `/Applications`, and the Xcode Command Line Tools (`swiftc`).
 
 ```sh
-./build.sh      # builds and installs /Applications/Ghostty Tray.app
-open "$HOME/Applications/Ghostty Tray.app"
+./build.sh      # builds and installs Ghostty Tray.app and Ghostty Quake.app to /Applications
+open "/Applications/Ghostty Tray.app"
 ```
 
 On first run it adds a LaunchAgent so it starts at login. Turn that off with
 **Start at Login** in its menu. The first time it controls Ghostty, macOS asks for
 Automation permission; allow it.
 
+The icon is Ghostty's own, read from your installed Ghostty at runtime and build
+time. Choose **Icon → Monochrome** in the menu for a plain terminal symbol.
+
 ## Profiles
 
 A profile is a Ghostty config file in `~/.config/ghostty/profiles/`. It is loaded
 **on top of** your main config, so it only needs the settings it changes. Optional
-header comment:
+header comments:
 
 ```ini
 # name: Work
+# toggle: false
 font-size = 14
 background-opacity = 1.0
 ```
@@ -42,20 +46,54 @@ folder is empty. The menu reads the folder each time it opens.
 A profile runs as its own Ghostty instance (`open -n -a Ghostty --args --config-file=...`),
 which exits when its last window closes.
 
-## Quake profile
+### Toggle profiles
+
+Add `# toggle: true` and the profile behaves like a hotkey window: the first click
+starts it, later clicks hide it or bring it back. `examples/profiles/quake-tabs.ghostty`
+is a top-anchored window with native tabs.
+
+Ghostty's built-in quick terminal has no titlebar, so it cannot show tabs. A toggle
+profile is the way to get a drop-down style window **with** tabs.
+
+## Quake (drop-down)
 
 **Quake (drop-down)** is built in and always listed. Select it and left click toggles
-the quick terminal, like a hotkey window. Scroll cycles through it with the other profiles.
+Ghostty's quick terminal. Scroll cycles through it with the other profiles.
 
-## Quick terminal
+## Quick terminal hotkey
 
-The tray toggles it through Ghostty's AppleScript interface. If no window exists to
-target, it falls back to sending your global hotkey (F12). For that fallback, give
-**Ghostty Tray** Accessibility permission, and bind it in your Ghostty config:
+The tray toggles the quick terminal through Ghostty's AppleScript interface. If no
+window exists to target, it sends your global hotkey instead, which needs
+**Accessibility** permission for Ghostty Tray. Bind the hotkey in your Ghostty config:
 
 ```
-keybind = global:f12=toggle_quick_terminal
+keybind = global:ctrl+backquote=toggle_quick_terminal
 ```
+
+Without Accessibility permission it borrows a temporary window for a moment instead.
+
+Some keyboards send F12 as a media key unless `fn` is held. Use a hotkey that does
+not depend on it, such as the one above.
+
+## Ghostty Quake.app
+
+`build.sh` also installs **Ghostty Quake.app**, a tiny launcher that toggles the quick
+terminal. Put it in the Dock, start it from Spotlight or Alfred, or bind a key to it.
+It is the counterpart of the `ghostty-quake` launcher on Linux.
+
+## Permissions
+
+| Permission    | Used for                                                       |
+| ------------- | -------------------------------------------------------------- |
+| Automation    | Telling Ghostty to open a window or toggle the quick terminal  |
+| Accessibility | Optional. Sending the global hotkey when no window exists      |
+
+The app is ad-hoc signed, so macOS may ask again after each rebuild. If a permission
+looks enabled but does nothing, remove the entry and add the app again.
+
+## Troubleshooting
+
+Left clicks and AppleScript errors are logged to `~/Library/Logs/ghostty-tray.log`.
 
 ## License
 
