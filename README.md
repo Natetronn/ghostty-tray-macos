@@ -1,7 +1,7 @@
 # Ghostty Tray for macOS
 
 A menu-bar icon for the [Ghostty](https://ghostty.org) terminal on macOS. It is the
-macOS counterpart of [ghostty-tray](https://github.com/Natetronn/ghostty-tray)
+macOS counterpart of [ghostty-tray](https://github.com/natetronn/ghostty-tray)
 (KDE Plasma), and uses the same profile format.
 
 | Input        | Action                                                          |
